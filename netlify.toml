@@ -1,6 +1,19 @@
 [build]
   publish = "."
-  command = ""
+  command = "npm ci --prefix strategie-navigator-app && npm run build --prefix strategie-navigator-app && mkdir -p blog/dein-strategie-navigator-app-2_0 && cp -r strategie-navigator-app/dist/. blog/dein-strategie-navigator-app-2_0/"
+
+[[plugins]]
+  package = "netlify-plugin-cache"
+  [plugins.inputs]
+    paths = [
+      "strategie-navigator-app/node_modules",
+      "strategie-navigator-app/node_modules/.vite"
+    ]
+
+[[redirects]]
+  from = "/blog/dein-strategie-navigator-app-2_0/*"
+  to = "/blog/dein-strategie-navigator-app-2_0/index.html"
+  status = 200
 
 [[redirects]]
   from = "https://xn--deingeschftskompass-owb.de/*"
@@ -20,4 +33,4 @@
     X-XSS-Protection = "1; mode=block"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
-    Strict-Transport-Security = "max-age=31536000; includeSubDomains; preload"
+    Strict-Transport-Security = "max-age=31536000; includeSubDomains; preload"
