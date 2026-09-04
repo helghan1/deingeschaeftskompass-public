@@ -8,14 +8,14 @@ export const HistoryView: React.FC = () => {
 
   if (!activeProject) return null;
 
-  const historyData = activeProject.scenarios.map(s => {
-    const metrics = getSimulatedMetrics(0, s.params);
+  const historyData = activeProject.history.map((h, i) => {
+    const metrics = h.metrics;
     return {
-      name: s.name,
-      date: new Date().toLocaleDateString('de-DE'), // Simplify for now
+      name: `Snapshot ${i + 1}`,
+      date: new Date(h.date).toLocaleDateString('de-DE'),
       umsatz: metrics?.revenue || 0,
       gewinn: metrics ? metrics.revenue - (metrics.fixedCosts + metrics.variableCosts) : 0,
-      liquidity: metrics?.bankBalance || 0
+      liquidity: metrics?.bankBalance || 0,
     };
   });
 

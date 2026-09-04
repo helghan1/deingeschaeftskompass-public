@@ -11,20 +11,26 @@
     "test": "vitest"
   },
   "dependencies": {
+    "@types/canvas-confetti": "^1.9.0",
+    "canvas-confetti": "^1.9.4",
+    "clsx": "^2.1.0",
     "dexie": "^4.0.1",
     "dexie-react-hooks": "^1.1.7",
     "framer-motion": "^11.0.8",
+    "html2canvas": "^1.4.1",
+    "jspdf": "^4.2.1",
     "lucide-react": "^0.358.0",
+    "path-browserify": "^1.0.1",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-hook-form": "^7.51.1",
     "recharts": "^2.12.2",
-    "zustand": "^4.5.2",
+    "tailwind-merge": "^2.2.1",
     "zod": "^3.22.4",
-    "clsx": "^2.1.0",
-    "tailwind-merge": "^2.2.1"
+    "zustand": "^4.5.2"
   },
   "devDependencies": {
+    "@types/node": "^25.8.0",
     "@types/react": "^18.2.66",
     "@types/react-dom": "^18.2.22",
     "@vitejs/plugin-react": "^4.2.1",

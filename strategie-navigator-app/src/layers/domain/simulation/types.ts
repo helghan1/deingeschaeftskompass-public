@@ -1,4 +1,4 @@
-import { BusinessMetrics, UUID } from '../core/types';
+import { BusinessMetrics, UUID } from "../core/types";
 
 export interface SimulationParams {
   priceChangePercent?: number;
@@ -8,11 +8,18 @@ export interface SimulationParams {
   marketingSpend?: number;
   marketingRevenue?: number;
   personnelChangePercent?: number;
+  freelancerCosts?: number;
   newEmployeesCount?: number;
   newEmployeeSalary?: number;
+  newEmployeeTrainingHours?: number;
+  newEmployeeOverhead?: number;
   rentChangePercent?: number;
+  useCumulativeGrowth?: boolean;
   billableHoursChange?: number;
-  
+  taxPaymentRhythm?: "monthly" | "quarterly";
+  vacationMonths?: number[];
+  vacationImpactPercent?: number;
+
   // Investments
   investments?: InvestmentParams[];
 }
@@ -20,7 +27,7 @@ export interface SimulationParams {
 export interface InvestmentParams {
   id: UUID;
   name: string;
-  type: 'VEHICLE' | 'MACHINE' | 'IT';
+  type: "VEHICLE" | "MACHINE" | "IT";
   acquisitionCosts: number;
   usageDurationYears: number;
   interestRatePercent: number;
@@ -29,6 +36,8 @@ export interface InvestmentParams {
   annualSubscriptionCosts?: number; // For IT
   kmPerYear?: number; // For Vehicle
   costPerKm?: number; // For Vehicle
+  subsidyAmount?: number;
+  subsidyAsCashInflow?: boolean;
 }
 
 export interface SimulationResult {

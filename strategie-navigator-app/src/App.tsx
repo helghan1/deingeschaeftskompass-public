@@ -1,46 +1,123 @@
-import { useEffect, useState, useMemo } from 'react';
-import { useStore } from './shared/store/useStore';
-import { DashboardLayout } from './layers/ui/layout/DashboardLayout';
-import { MetricCard } from './layers/ui/components/MetricCard';
-import { BIChart } from './layers/ui/components/BIChart';
-import { SimSlider } from './layers/ui/components/SimSlider';
-import { SubProjectList } from './layers/ui/components/SubProjectList';
-import { DataEntryWizard } from './layers/ui/components/DataEntryWizard';
-import { ScenarioComparison } from './layers/ui/components/ScenarioComparison';
-import { HistoryView } from './layers/ui/components/HistoryView';
-import { 
-  Lightbulb, AlertTriangle, TrendingUp, Plus, History, Save, Columns, Zap, 
-  Activity, CheckCircle2, AlertCircle, BarChart3, ShieldCheck, LayoutDashboard, Settings
-} from 'lucide-react';
-import { SimulationEngine } from './layers/domain/simulation/engine';
+import { useEffect, useState, useMemo, lazy, Suspense } from "react";
+import { useStore } from "./shared/store/useStore";
+import { DashboardLayout } from "./layers/ui/layout/DashboardLayout";
+import { TrendingUp, Pencil, Check } from "lucide-react";
+import { SimulationEngine } from "./layers/domain/simulation/engine";
+import { initIndustryEngines } from "./layers/domain/industries/registry-init";
+import { DashboardFeature } from "./DashboardFeature";
+import { SimulationFeature } from "./SimulationFeature";
+import { LiquidityFeature } from "./LiquidityFeature";
+import { PricingFeature } from "./PricingFeature";
+import { HistoryFeature } from "./HistoryFeature";
+import { EmptyStateHint } from "./layers/ui/components/EmptyStateHint";
+import { Toast, ToastType } from "./Toast";
+import { ThankYouModal } from "./layers/ui/components/ThankYouModal";
 
-import { initIndustryEngines } from './layers/domain/industries/registry-init';
+// Lazy Loading für Tab-Komponenten (Code-Splitting)
+const DataEntryWizard = lazy(() =>
+  import("./layers/ui/components/DataEntryWizard").then((m) => ({ default: m.DataEntryWizard })),
+);
+const ScalingAnalysis = lazy(() =>
+  import("./layers/ui/components/ScalingAnalysis").then((m) => ({ default: m.ScalingAnalysis })),
+);
+const AnleitungTab = lazy(() =>
+  import("./layers/ui/components/AnleitungTab").then((m) => ({ default: m.AnleitungTab })),
+);
+
+// Lade-Indikator für gesplittete Komponenten
+const LoadingFallback = () => (
+  <div className="p-8 text-slate-500 animate-pulse font-black tracking-widest text-[10px] uppercase">Lade Modul...</div>
+);
 
 // Simple alternative to clsx if not available
 function cn(...classes: (string | boolean | undefined)[]) {
-  return classes.filter(Boolean).join(' ');
+  return classes.filter(Boolean).join(" ");
 }
 
-function App() {
-  const [activeTab, setActiveTab] = useState<'dashboard' | 'liquidity' | 'efficiency' | 'pricing' | 'simulation' | 'history' | 'settings'>('dashboard');
-  const [simulationView, setSimulationView] = useState<'live' | 'comparison'>('live');
-  const [viewType, setViewType] = useState<'monthly' | 'yearly'>('monthly');
+const generateMonthLabels = (count: number) => {
+  const months = ["Jan", "Feb", "Mrz", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
+  const startDate = new Date();
+  return Array.from({ length: count }, (_, i) => {
+    const d = new Date(startDate.getFullYear(), startDate.getMonth() + i, 1);
+    return months[d.getMonth()];
+  });
+};
 
-  const { 
-    activeProject, 
-    loadProjects, 
-    createProject, 
-    setActiveProject,
-    getSimulatedMetrics,
-    getInsights,
-    getYearlyProjection,
-    getYearlyDevelopment,
-    getLiquidityProjection,
-    resetSimulation,
-    updateSimulationParams,
-    activeSimulationParams,
-    saveSimulationAsScenario
-  } = useStore();
+const VALID_TABS = [
+  "dashboard",
+  "liquidity",
+  "efficiency",
+  "preisstrategie",
+  "simulation",
+  "history",
+  "settings",
+  "anleitung",
+];
+
+function App() {
+  const [simulationView, setSimulationView] = useState<"live" | "comparison">("live");
+  const [churnRate, setChurnRate] = useState(5);
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [editedName, setEditedName] = useState("");
+
+  // Selektoren verhindern unnötige Re-Renders, wenn sich andere State-Teile ändern
+  const activeProject = useStore((s) => s.activeProject);
+  const projects = useStore((s) => s.projects);
+  const loadProjects = useStore((s) => s.loadProjects);
+  const createProject = useStore((s) => s.createProject);
+  const setActiveProject = useStore((s) => s.setActiveProject);
+  const updateBaseMetrics = useStore((s) => s.updateBaseMetrics);
+  const updateProject = useStore((s) => s.updateProject);
+  const getYearlyProjection = useStore((s) => s.getYearlyProjection);
+  const getYearlyDevelopment = useStore((s) => s.getYearlyDevelopment);
+  const getLiquidityProjection = useStore((s) => s.getLiquidityProjection);
+  const resetSimulation = useStore((s) => s.resetSimulation);
+  const updateSimulationParams = useStore((s) => s.updateSimulationParams);
+  const activeSimulationParams = useStore((s) => s.activeSimulationParams);
+  const saveSimulationAsScenario = useStore((s) => s.saveSimulationAsScenario);
+  const viewType = useStore((s) => s.viewType);
+  const setViewType = useStore((s) => s.setViewType);
+  const isExpertMode = useStore((s) => s.isExpertMode);
+  const setIsExpertMode = useStore((s) => s.setIsExpertMode);
+  // Toast-Zustand aus dem globalen Store beziehen
+  const activeTab = useStore((s) => s.activeTab);
+  const setActiveTab = useStore((s) => s.setActiveTab);
+  const toast = useStore((s) => s.toast);
+  const showToast = useStore((s) => s.showToast);
+  const hideToast = useStore((s) => s.hideToast);
+  const thankYouModal = useStore((s) => s.thankYouModal);
+  const hideThankYou = useStore((s) => s.hideThankYou);
+  // Explicitly subscribe to subProjects so all memos re-run when projects change
+  const subProjects = useStore((s) => s.activeProject?.subProjects);
+
+  const handleNameSave = () => {
+    const trimmedName = editedName.trim();
+    if (activeProject && trimmedName !== "" && trimmedName !== activeProject.name) {
+      updateProject({ name: editedName.trim() });
+      showToast("Name aktualisiert", "Der Projektname wurde erfolgreich gespeichert.", "success");
+    }
+    setIsEditingName(false);
+  };
+
+  const isProjectEmpty = useMemo(() => {
+    if (!activeProject?.baseMetrics["Current"]) return true;
+    // Wir werten das Projekt als "leer", wenn kein Umsatz und keine Fixkosten eingetragen sind
+    return activeProject.baseMetrics["Current"].revenue === 0 && activeProject.baseMetrics["Current"].fixedCosts === 0;
+  }, [activeProject]);
+
+  // Redirect, wenn ein eingeschränkter Tab im einfachen Modus aktiv ist
+  useEffect(() => {
+    const restrictedTabs = ["simulation", "history"];
+    if (!isExpertMode && restrictedTabs.includes(activeTab)) {
+      setActiveTab("dashboard");
+      window.history.pushState(null, "", "/");
+      showToast(
+        "Experten-Modus erforderlich",
+        "Aktiviere den Experten-Modus rechts oben, um auf diese Funktion zuzugreifen.",
+        "expert",
+      );
+    }
+  }, [isExpertMode, activeTab]);
 
   // Initial load
   useEffect(() => {
@@ -48,11 +125,24 @@ function App() {
       try {
         initIndustryEngines(); // WICHTIG: Branchen-Logik starten
         await loadProjects();
-        const projects = useStore.getState().projects;
-        if (projects.length === 0) {
-          await createProject('Mein Unternehmen', 'SERVICE_OFFLINE');
+        const currentProjects = useStore.getState().projects;
+
+        // Willkommens-Modus: Prüfe auf allerersten Besuch
+        const hasVisited = localStorage.getItem("dgk_has_visited");
+
+        if (currentProjects.length === 0) {
+          await createProject("Mein Unternehmen", "SERVICE_OFFLINE");
         } else {
-          setActiveProject(projects[0]);
+          setActiveProject(currentProjects[0]);
+        }
+
+        if (!hasVisited) {
+          setActiveTab("anleitung");
+          localStorage.setItem("dgk_has_visited", "true");
+        } else {
+          // URL Pfad hat beim Initialen Laden Priorität über dem persistierten Tab
+          const path = window.location.pathname.replace("/", "");
+          if (path && VALID_TABS.includes(path)) setActiveTab(path);
         }
       } catch (err) {
         console.error("Fehler beim Starten der App:", err);
@@ -61,41 +151,152 @@ function App() {
     init();
   }, []);
 
+  // Browser-Navigation (Zurück/Vor) synchronisieren
+  useEffect(() => {
+    const handlePopState = () => {
+      const path = window.location.pathname.replace("/", "") || "dashboard";
+      if (VALID_TABS.includes(path)) {
+        setActiveTab(path as any);
+      }
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  // Google Tag Manager: Tracking von virtuellen Seitenaufrufen bei Tab-Wechseln
+  useEffect(() => {
+    const dataLayer = (window as any).dataLayer;
+    if (dataLayer) {
+      const tabTitles: Record<string, string> = {
+        dashboard: "Dashboard",
+        liquidity: "Liquidität",
+        efficiency: "Skalierung & Effizienz",
+        preisstrategie: "Preisstrategie",
+        simulation: "Simulation",
+        history: "Historie",
+        settings: isProjectEmpty ? "Projekt-Setup" : "Unternehmens-Basis",
+        anleitung: "Anleitung",
+      };
+
+      dataLayer.push({
+        event: "virtual_pageview",
+        page_path: activeTab === "dashboard" ? "/" : `/${activeTab}`,
+        page_title: tabTitles[activeTab] || activeTab,
+      });
+    }
+  }, [activeTab]);
+
+  // Tracker für die automatische Anleitung: Erkennt wenn das Dashboard besucht wurde
+  useEffect(() => {
+    if (activeTab === "dashboard" && !isProjectEmpty) {
+      localStorage.setItem("dgk_dashboard_viewed", "true");
+    }
+  }, [activeTab, isProjectEmpty]);
+
   // Update active project if projects change and none is active
   useEffect(() => {
-    const projects = useStore.getState().projects;
     if (projects.length > 0 && !activeProject) {
       setActiveProject(projects[0]);
     }
-  }, [useStore.getState().projects]);
+  }, [projects, activeProject, setActiveProject]);
 
-  const metrics = viewType === 'monthly' ? getSimulatedMetrics(0) : getYearlyProjection();
-  const baseMetrics = activeProject?.baseMetrics['Current'];
+  const liquidityData = useMemo(() => {
+    const rawData = getLiquidityProjection();
+    const labels = generateMonthLabels(rawData.length);
+    return rawData.map((item, i) => ({ ...item, name: labels[i] }));
+  }, [getLiquidityProjection, activeProject, activeSimulationParams, subProjects]);
 
-  const profit = useMemo(() => {
-    if (!metrics) return 0;
-    return metrics.revenue - (metrics.fixedCosts + metrics.variableCosts);
-  }, [metrics]);
+  const metrics = useMemo(() => {
+    const yearly = getYearlyProjection();
+    if (!yearly) return null;
+    if (viewType === "yearly") return yearly;
+
+    return SimulationEngine.getMonthlyAverage(yearly);
+  }, [getYearlyProjection, viewType, subProjects, activeSimulationParams, activeProject]);
+  const baseMetrics = activeProject?.baseMetrics["Current"];
 
   const baseProfit = useMemo(() => {
     if (!baseMetrics) return 0;
     return baseMetrics.revenue - (baseMetrics.fixedCosts + baseMetrics.variableCosts);
   }, [baseMetrics]);
 
+  // Basis-Werte passend zur aktuellen Ansicht (Monat/Jahr) skalieren
+  const displayBaseMetrics = useMemo(() => {
+    if (!baseMetrics) return undefined;
+    if (viewType === "monthly") return baseMetrics;
+    return {
+      ...baseMetrics,
+      revenue: baseMetrics.revenue * 12,
+      fixedCosts: baseMetrics.fixedCosts * 12,
+      variableCosts: baseMetrics.variableCosts * 12,
+      personnelCosts: baseMetrics.personnelCosts * 12,
+      freelancerCosts: (baseMetrics.freelancerCosts || 0) * 12,
+      rentCosts: baseMetrics.rentCosts * 12,
+      marketingCosts: baseMetrics.marketingCosts * 12,
+      otherCosts: baseMetrics.otherCosts * 12,
+      depreciation: baseMetrics.depreciation * 12,
+      financingCosts: baseMetrics.financingCosts * 12,
+      hoursWorked: baseMetrics.hoursWorked * 12,
+      officeSuppliesCosts: (baseMetrics.officeSuppliesCosts || 0) * 12,
+      softwareCosts: (baseMetrics.softwareCosts || 0) * 12,
+      insuranceCosts: (baseMetrics.insuranceCosts || 0) * 12,
+      carCosts: (baseMetrics.carCosts || 0) * 12,
+      travelCosts: (baseMetrics.travelCosts || 0) * 12,
+      legalConsultingCosts: (baseMetrics.legalConsultingCosts || 0) * 12,
+      billableHours: baseMetrics.billableHours * 12,
+    };
+  }, [baseMetrics, viewType]);
+
+  const displayBaseProfit = useMemo(() => {
+    if (typeof baseProfit !== "number") return 0;
+    return viewType === "yearly" ? baseProfit * 12 : baseProfit;
+  }, [baseProfit, viewType]);
+
+  const kpis = useMemo(() => {
+    if (!metrics || !activeProject) return null;
+    try {
+      return SimulationEngine.calculateKPIs(metrics, activeProject.industry, viewType === "yearly");
+    } catch (error) {
+      console.error("Kritischer Fehler bei der KPI-Berechnung:", error);
+      return null;
+    }
+  }, [metrics, activeProject, viewType]);
+
+  const profit = useMemo(() => {
+    if (!metrics) return 0;
+    return metrics.revenue - (metrics.fixedCosts + metrics.variableCosts);
+  }, [metrics, subProjects]);
+
   const profitTrend = useMemo(() => {
-    if (!metrics || !baseMetrics) return 0;
-    const currentBase = viewType === 'monthly' ? baseProfit : baseProfit * 12;
-    return currentBase === 0 ? 0 : Math.round(((profit - currentBase) / Math.max(1, Math.abs(currentBase))) * 100);
-  }, [profit, baseProfit, viewType, metrics, baseMetrics]);
+    if (!metrics || displayBaseProfit === undefined) return 0;
+    return displayBaseProfit === 0
+      ? 0
+      : Math.round(((profit - displayBaseProfit) / Math.max(1, Math.abs(displayBaseProfit))) * 100);
+  }, [profit, displayBaseProfit, metrics]);
 
   const chartData = useMemo(() => {
     if (!baseMetrics || !metrics) return [];
-    if (viewType === 'yearly') return getYearlyDevelopment();
+    if (viewType === "yearly") return getYearlyDevelopment();
     return [
-      { name: 'Basis', umsatz: baseMetrics.revenue, gewinn: baseProfit },
-      { name: 'Simuliert', umsatz: metrics.revenue, gewinn: profit }
+      { name: "Umsatz", Basis: displayBaseMetrics?.revenue || 0, Simuliert: metrics.revenue },
+      { name: "Gewinn", Basis: displayBaseProfit, Simuliert: profit },
+      {
+        name: "Kosten",
+        Basis: (displayBaseMetrics?.fixedCosts || 0) + (displayBaseMetrics?.variableCosts || 0),
+        Simuliert: metrics.fixedCosts + metrics.variableCosts,
+      },
     ];
-  }, [baseMetrics, metrics, viewType, profit, baseProfit, getYearlyDevelopment]);
+  }, [
+    displayBaseMetrics,
+    metrics,
+    viewType,
+    profit,
+    displayBaseProfit,
+    getYearlyDevelopment,
+    subProjects,
+    activeSimulationParams,
+    activeProject,
+  ]);
 
   if (!activeProject) {
     return (
@@ -104,594 +305,194 @@ function App() {
           <TrendingUp className="text-primary w-8 h-8" />
         </div>
         <h2 className="text-xl font-black mb-2 text-white">Initialisiere Strategie-Navigator...</h2>
-        <p className="text-slate-500 text-sm max-w-xs">Lade Projektdaten. Bitte stelle sicher, dass `npm install` ausgeführt wurde.</p>
+        <p className="text-slate-500 text-sm max-w-xs">
+          Lade Projektdaten. Bitte stelle sicher, dass `npm install` ausgeführt wurde.
+        </p>
       </div>
     );
   }
 
-  const renderDashboard = () => {
-    if (!metrics || !baseMetrics) return (
-      <div className="flex flex-col items-center justify-center h-96 text-slate-500 gap-4">
-        <TrendingUp className="w-12 h-12 opacity-20" />
-        <p>Bitte gib zuerst deine Basis-Daten im Projekt-Setup ein.</p>
-      </div>
-    );
-
-    const kpis = SimulationEngine.calculateKPIs(metrics);
-    
-    const realityChecks = [
-      metrics.billableHours > 200 && "Über 200 abrechenbare Stunden? Das entspricht einer 50h-Woche ohne Admin. Sicher?",
-      metrics.taxRate < 15 && kpis.monthlyProfit > 2000 && "Deine Steuerquote erscheint sehr niedrig (typisch 25-45%).",
-      metrics.fixedCosts === 0 && "0€ Fixkosten? Denke an Versicherungen, Software und Gebühren.",
-      kpis.effectiveNetEarnings > 300 && `Ein Netto-Verdienst von ${new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(kpis.effectiveNetEarnings)} ist extrem selten.`,
-    ].filter(Boolean) as string[];
-
-    return (
-      <div className="space-y-12 animate-in fade-in slide-in-from-bottom-4 duration-500">
-        {/* KPI Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-6">
-          <MetricCard 
-            label="Runway (Monate)" 
-            value={`${kpis.runwayMonths.toFixed(1)} m`}
-            status={kpis.runwayMonths >= 6 ? 'good' : kpis.runwayMonths >= 3 ? 'warning' : 'critical'}
-            description="Liquiditäts-Reichweite"
-            tooltip="Gibt an, wie viele Monate dein Unternehmen bei gleichbleibenden Kosten ohne weiteren Umsatz überleben kann."
-          />
-          <MetricCard 
-            label="Eff. Stundensatz" 
-            value={new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(kpis.effectiveNetEarnings)}
-            status={kpis.effectiveNetEarnings > 50 ? 'good' : 'warning'}
-            description="Netto-Verdienst / Std"
-            tooltip="Dein tatsächlicher Netto-Verdienst pro geleisteter Arbeitsstunde nach Abzug aller Kosten und Steuern."
-          />
-          <MetricCard 
-            label="Monatsgewinn" 
-            value={new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(kpis.monthlyProfit)}
-            status={kpis.monthlyProfit > 0 ? 'good' : 'critical'}
-            description="Vor Steuern"
-            tooltip="Dein operativer Gewinn vor Abzug der Steuern."
-          />
-          <MetricCard 
-            label="Mindestrücklage" 
-            value={new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(kpis.monthlyMinReserve)}
-            status="info"
-            description="Steuern & Puffer"
-            tooltip="Die Summe aus geschätzten Steuern und deinem gewählten Risiko-Puffer, die du monatlich beiseite legen solltest."
-          />
-          <MetricCard 
-            label="Break-Even" 
-            value={`${kpis.breakEvenProgress.toFixed(0)}%`}
-            status={kpis.breakEvenProgress >= 100 ? 'good' : 'warning'}
-            description="Kostendeckung"
-            tooltip="Der Prozentsatz deiner Kosten, der durch den aktuellen Umsatz gedeckt ist. Ziel: > 100%."
-          />
-          <MetricCard 
-            label="Strategische Lücke" 
-            value={new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(kpis.invisibleLoss)}
-            status={kpis.invisibleLoss > 0 ? 'warning' : 'good'}
-            description="Potential zum Ziel"
-            tooltip="Der monatliche Umsatzbetrag, der dir noch fehlt, um dein definiertes Wunsch-Netto-Einkommen zu erreichen."
-          />
-        </div>
-
-        {/* Reality Checks */}
-        {realityChecks.length > 0 && (
-          <div className="p-8 rounded-[2.5rem] bg-amber-500/10 border-2 border-amber-500/20 space-y-4">
-            <div className="flex items-center gap-3 text-amber-500 font-black uppercase tracking-widest text-sm">
-              <AlertTriangle className="w-5 h-5" />
-              Reality Check: Sind deine Eingaben realistisch?
-            </div>
-            <ul className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {realityChecks.map((check, idx) => (
-                <li key={idx} className="text-amber-200/70 text-sm flex items-start gap-3">
-                  <span className="text-amber-500 mt-1">•</span> {check}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {/* Business Health Score Banner */}
-        <div className="p-10 rounded-[3rem] bg-gradient-to-br from-[#1c1c1c] to-[#141414] border border-white/5 shadow-2xl flex flex-col lg:flex-row items-center justify-between gap-12">
-          <div className="flex-1 text-center lg:text-left">
-            <div className="flex items-center justify-center lg:justify-start gap-4 mb-4">
-              <div className={cn(
-                "p-3 rounded-2xl border",
-                kpis.healthScore > 70 ? "text-emerald-500 bg-emerald-500/10 border-emerald-500/20" : 
-                kpis.healthScore > 40 ? "text-amber-500 bg-amber-500/10 border-amber-500/20" : 
-                "text-rose-500 bg-rose-500/10 border-rose-500/20"
-              )}>
-                <Activity className="w-8 h-8" />
-              </div>
-              <h3 className="text-3xl font-black tracking-tight">Business Health Score</h3>
-            </div>
-            <p className="text-slate-400 text-lg leading-relaxed max-w-xl">
-              Dein aggregierter Statusbericht basierend auf Liquidität, Rendite, Effizienz und strategischen Potenzialen.
-            </p>
-          </div>
-          
-          <div className="flex items-center gap-12 px-10 py-8 bg-black/40 rounded-[2.5rem] border border-white/5">
-            <div className="text-center">
-              <div className={cn(
-                "text-7xl font-black mb-2 tracking-tighter",
-                kpis.healthScore > 70 ? "text-emerald-500" : 
-                kpis.healthScore > 40 ? "text-amber-500" : 
-                "text-rose-500"
-              )}>
-                {kpis.healthScore}%
-              </div>
-              <div className="text-slate-500 font-black uppercase tracking-[0.2em] text-[10px]">Gesamtstatus</div>
-            </div>
-            <div className="w-24 h-24 rounded-full border-4 border-white/5 flex items-center justify-center relative overflow-hidden bg-slate-900/50">
-              <div 
-                className={cn(
-                  "absolute bottom-0 w-full transition-all duration-1000 opacity-20",
-                  kpis.healthScore > 70 ? "bg-emerald-500" : 
-                  kpis.healthScore > 40 ? "bg-amber-500" : 
-                  "bg-rose-500"
-                )}
-                style={{ height: `${kpis.healthScore}%` }}
-              />
-              {kpis.healthScore > 70 ? <CheckCircle2 className="w-12 h-12 text-emerald-500" /> : <AlertCircle className="w-12 h-12 text-amber-500" />}
-            </div>
-          </div>
-        </div>
-
-        {/* Benchmarking Section */}
-        <div className="p-10 rounded-[3rem] bg-[#191818] border border-white/5 shadow-xl">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 mb-12">
-            <h3 className="text-2xl font-black flex items-center gap-4">
-              <BarChart3 className="text-[#008cba] w-8 h-8" />
-              Business Benchmarking ({SimulationEngine.getIndustryBenchmarks(activeProject.industry, metrics.employees).marketContext})
-            </h3>
-            <div className="px-4 py-2 bg-white/5 rounded-2xl border border-white/5 text-[10px] font-bold text-slate-500 uppercase tracking-widest">
-              Branchen-Schnitt: {activeProject.industry.replace('_', ' ')}
-            </div>
-          </div>
-          
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
-            {/* Liquidität Score */}
-            <div className="space-y-6">
-              <div className="flex justify-between items-end">
-                <span className="text-slate-400 font-black text-xs uppercase tracking-widest">Liquidität</span>
-                <span className="text-white font-black text-3xl tracking-tighter">{kpis.liquidityScore.toFixed(0)}%</span>
-              </div>
-              <div className="w-full bg-white/5 h-4 rounded-full overflow-hidden border border-white/5">
-                <div 
-                  className={cn(
-                    "h-full transition-all duration-1000",
-                    kpis.liquidityScore > 80 ? "bg-emerald-500" : kpis.liquidityScore > 40 ? "bg-amber-500" : "bg-rose-500"
-                  )}
-                  style={{ width: `${kpis.liquidityScore}%` }}
-                />
-              </div>
-              <p className={cn("text-sm font-black italic", SimulationEngine.getMarketInsight('liquidity', kpis.runwayMonths, activeProject.industry, metrics.employees).color)}>
-                {SimulationEngine.getMarketInsight('liquidity', kpis.runwayMonths, activeProject.industry, metrics.employees).text}
-              </p>
-              <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">Ziel: {SimulationEngine.getIndustryBenchmarks(activeProject.industry, metrics.employees).targetRunway} Monate Puffer</p>
-            </div>
-
-            {/* Profit Score */}
-            <div className="space-y-6">
-              <div className="flex justify-between items-end">
-                <span className="text-slate-400 font-black text-xs uppercase tracking-widest">Rentabilität</span>
-                <span className="text-white font-black text-3xl tracking-tighter">{kpis.profitabilityScore.toFixed(0)}%</span>
-              </div>
-              <div className="w-full bg-white/5 h-4 rounded-full overflow-hidden border border-white/5">
-                <div 
-                  className={cn(
-                    "h-full transition-all duration-1000",
-                    kpis.profitabilityScore > 80 ? "bg-emerald-500" : kpis.profitabilityScore > 40 ? "bg-amber-500" : "bg-rose-500"
-                  )}
-                  style={{ width: `${kpis.profitabilityScore}%` }}
-                />
-              </div>
-              <p className={cn("text-sm font-black italic", SimulationEngine.getMarketInsight('profitability', kpis.profitMargin, activeProject.industry, metrics.employees).color)}>
-                {SimulationEngine.getMarketInsight('profitability', kpis.profitMargin, activeProject.industry, metrics.employees).text}
-              </p>
-              <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">Ziel: {SimulationEngine.getIndustryBenchmarks(activeProject.industry, metrics.employees).targetMargin}% Umsatzrendite</p>
-            </div>
-
-            {/* Efficiency Score */}
-            <div className="space-y-6">
-              <div className="flex justify-between items-end">
-                <span className="text-slate-400 font-black text-xs uppercase tracking-widest">Effizienz</span>
-                <span className="text-white font-black text-3xl tracking-tighter">{kpis.efficiencyScore.toFixed(0)}%</span>
-              </div>
-              <div className="w-full bg-white/5 h-4 rounded-full overflow-hidden border border-white/5">
-                <div 
-                  className={cn(
-                    "h-full transition-all duration-1000",
-                    kpis.efficiencyScore > 80 ? "bg-emerald-500" : kpis.efficiencyScore > 40 ? "bg-amber-500" : "bg-rose-500"
-                  )}
-                  style={{ width: `${kpis.efficiencyScore}%` }}
-                />
-              </div>
-              <p className={cn("text-sm font-black italic", SimulationEngine.getMarketInsight('efficiency', kpis.efficiencyScore, activeProject.industry, metrics.employees).color)}>
-                {SimulationEngine.getMarketInsight('efficiency', kpis.efficiencyScore, activeProject.industry, metrics.employees).text}
-              </p>
-              <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">Ziel: {SimulationEngine.getIndustryBenchmarks(activeProject.industry, metrics.employees).targetEfficiency}% Effizienz</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
-          <div className="bg-bg-card border border-white/5 p-10 rounded-[3rem] shadow-xl">
-            <h3 className="text-2xl font-black mb-10 flex items-center gap-4">
-              <TrendingUp className="text-[#008cba] w-7 h-7" />
-              Performance Analyse
-            </h3>
-            <BIChart 
-              type="bar" 
-              data={chartData} 
-              metrics={[
-                { key: 'umsatz', color: '#008cba', label: 'Umsatz' },
-                { key: 'gewinn', color: '#10b981', label: 'Gewinn' }
-              ]} 
-            />
-          </div>
-
-          <div className="bg-bg-card border border-white/5 p-10 rounded-[3rem] shadow-xl">
-            <h3 className="text-2xl font-black mb-10 flex items-center gap-4">
-              <Activity className="text-indigo-500 w-7 h-7" />
-              Liquiditätsprognose
-            </h3>
-            <BIChart 
-              type="area" 
-              data={getLiquidityProjection()} 
-              metrics={[{ key: 'liquidity', color: '#6366f1', label: 'Cash-Bestand' }]} 
-            />
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-
-  const renderSimulation = () => {
-    if (!metrics || !baseMetrics) return (
-      <div className="flex flex-col items-center justify-center h-96 text-slate-500 gap-4">
-        <TrendingUp className="w-12 h-12 opacity-20" />
-        <p>Bitte gib zuerst deine Basis-Daten im Projekt-Setup ein.</p>
-      </div>
-    );
-    return (
-    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      {/* Simulation Sub-Navigation */}
-      <div className="flex justify-center">
-        <div className="bg-bg-card p-1.5 rounded-[1.5rem] border border-white/5 flex gap-2">
-          <button 
-            onClick={() => setSimulationView('live')}
-            className={cn(
-              "px-8 py-3 rounded-2xl text-xs font-black transition-all flex items-center gap-3",
-              simulationView === 'live' ? "bg-[#008cba] text-white shadow-lg shadow-[#008cba]/20" : "text-slate-500 hover:text-white"
-            )}
-          >
-            <Zap className="w-4 h-4" />
-            LIVE SIMULATION
-          </button>
-          <button 
-            onClick={() => setSimulationView('comparison')}
-            className={cn(
-              "px-8 py-3 rounded-2xl text-xs font-black transition-all flex items-center gap-3",
-              simulationView === 'comparison' ? "bg-[#008cba] text-white shadow-lg shadow-[#008cba]/20" : "text-slate-500 hover:text-white"
-            )}
-          >
-            <Columns className="w-4 h-4" />
-            BENCHMARK VERGLEICH
-          </button>
-        </div>
-      </div>
-
-      {simulationView === 'live' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          <div className="lg:col-span-1 space-y-6">
-            <div className="bg-bg-card border border-white/5 p-8 rounded-[2.5rem]">
-              <div className="flex items-center gap-3 mb-8">
-                <div className="p-2 bg-primary/20 text-primary rounded-xl">
-                  <TrendingUp className="w-5 h-5" />
-                </div>
-                <h3 className="text-xl font-black">Globale Hebel</h3>
-              </div>
-              
-              <div className="space-y-8">
-                {/* Section A: Wachstum */}
-                <div className="space-y-4">
-                  <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-[#008cba] mb-4">A. Wachstum & Umsatz</h4>
-                  <SimSlider 
-                    label="Preisanpassung (%)" 
-                    value={activeSimulationParams.priceChangePercent || 0} 
-                    min={-20} max={50} 
-                    onChange={(v) => updateSimulationParams({ priceChangePercent: v })}
-                  />
-                  <SimSlider 
-                    label="Absatzmenge (%)" 
-                    value={activeSimulationParams.volumeChangePercent || 0} 
-                    min={-50} max={100} 
-                    onChange={(v) => updateSimulationParams({ volumeChangePercent: v })}
-                  />
-                  <SimSlider 
-                    label="Marketing-Budget (€)" 
-                    value={activeSimulationParams.marketingSpend || 0} 
-                    min={0} max={5000} unit=" €" step={100}
-                    onChange={(v) => updateSimulationParams({ marketingSpend: v })}
-                  />
-                </div>
-
-                {/* Section B: Kosten & Effizienz */}
-                <div className="space-y-4 pt-6 border-t border-white/5">
-                  <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-[#008cba] mb-4">B. Kosten & Effizienz</h4>
-                  <SimSlider 
-                    label="Personal-Bestand (%)" 
-                    value={activeSimulationParams.personnelChangePercent || 0} 
-                    min={-50} max={100} 
-                    onChange={(v) => updateSimulationParams({ personnelChangePercent: v })}
-                  />
-                  <SimSlider 
-                    label="Raumkosten (%)" 
-                    value={activeSimulationParams.rentChangePercent || 0} 
-                    min={-50} max={50} 
-                    onChange={(v) => updateSimulationParams({ rentChangePercent: v })}
-                  />
-                  <SimSlider 
-                    label="Abrechb. Stunden (+/-)" 
-                    value={activeSimulationParams.billableHoursChange || 0} 
-                    min={-40} max={40} unit=" Std"
-                    onChange={(v) => updateSimulationParams({ billableHoursChange: v })}
-                  />
-                </div>
-              </div>
-
-              <div className="mt-8 pt-8 border-t border-white/5 space-y-3">
-                <button 
-                  onClick={() => {
-                    const name = prompt('Name für dieses Szenario:');
-                    if (name) saveSimulationAsScenario(name);
-                  }}
-                  className="w-full py-4 bg-[#008cba] text-black rounded-2xl font-black text-sm flex items-center justify-center gap-2 hover:bg-[#60e5ff] transition-all shadow-lg shadow-[#008cba]/20"
-                >
-                  <Save className="w-4 h-4" />
-                  Szenario Speichern
-                </button>
-                <button 
-                  onClick={() => resetSimulation()}
-                  className="w-full py-4 text-slate-500 hover:text-white font-bold text-sm"
-                >
-                  Simulation Zurücksetzen
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="lg:col-span-2 space-y-8">
-            {/* Live Impact Analysis */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="bg-bg-card border border-white/5 p-8 rounded-[2.5rem]">
-                <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 mb-4">Sim. Umsatz</h4>
-                <div className="text-3xl font-black mb-2">{new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(metrics!.revenue)}</div>
-                <div className={cn("text-sm font-bold", metrics!.revenue >= baseMetrics!.revenue ? "text-emerald-500" : "text-rose-500")}>
-                  {metrics!.revenue >= baseMetrics!.revenue ? '+' : ''}{new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(metrics!.revenue - baseMetrics!.revenue)}
-                </div>
-              </div>
-              <div className="bg-bg-card border border-white/5 p-8 rounded-[2.5rem]">
-                <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 mb-4">Sim. Gewinn</h4>
-                <div className="text-3xl font-black mb-2">{new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(profit)}</div>
-                <div className={cn("text-sm font-bold", profit >= baseProfit ? "text-emerald-500" : "text-rose-500")}>
-                  {profit >= baseProfit ? '+' : ''}{new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(profit - baseProfit)}
-                </div>
-              </div>
-              <div className="bg-bg-card border border-white/5 p-8 rounded-[2.5rem]">
-                <h4 className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 mb-4">Sim. Runway</h4>
-                <div className="text-3xl font-black mb-2">{SimulationEngine.calculateKPIs(metrics!).runwayMonths.toFixed(1)} m</div>
-                <div className={cn("text-sm font-bold", SimulationEngine.calculateKPIs(metrics!).runwayMonths >= SimulationEngine.calculateKPIs(baseMetrics!).runwayMonths ? "text-emerald-500" : "text-rose-500")}>
-                   {SimulationEngine.calculateKPIs(metrics!).runwayMonths.toFixed(1)} Monate Reichweite
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-bg-card border border-white/5 p-10 rounded-[3rem] shadow-xl">
-              <h3 className="text-xl font-black mb-8 flex items-center gap-3">
-                <BarChart3 className="w-6 h-6 text-[#008cba]" />
-                Live-Vergleich: Basis vs. Simulation
-              </h3>
-              <BIChart 
-                type="bar" 
-                data={[
-                  { name: 'Basis', umsatz: baseMetrics!.revenue, gewinn: baseProfit },
-                  { name: 'Simulation', umsatz: metrics!.revenue, gewinn: profit }
-                ]} 
-                metrics={[
-                  { key: 'umsatz', color: '#008cba', label: 'Umsatz' },
-                  { key: 'gewinn', color: '#10b981', label: 'Gewinn' }
-                ]} 
-              />
-            </div>
-
-            <SubProjectList />
-          </div>
-        </div>
-      ) : (
-        <ScenarioComparison />
-      )}
-    </div>
-  );
-  };
-
-  const renderLiquidity = () => {
-    if (!metrics) return null;
-    const kpis = SimulationEngine.calculateKPIs(metrics);
-    
-    return (
-      <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          <div className="lg:col-span-2 bg-[#191818] border border-white/5 p-10 rounded-[3rem] shadow-xl">
-            <h3 className="text-2xl font-black mb-8 flex items-center gap-4">
-              <Activity className="text-indigo-500 w-7 h-7" />
-              12-Monats Liquiditätsprognose
-            </h3>
-            <BIChart 
-              type="area" 
-              data={getLiquidityProjection()} 
-              metrics={[{ key: 'liquidity', color: '#6366f1', label: 'Cash-Bestand' }]} 
-            />
-          </div>
-          <div className="space-y-6">
-            <div className="bg-indigo-500/10 border border-indigo-500/20 p-8 rounded-[2.5rem]">
-              <h4 className="text-indigo-400 font-black uppercase tracking-widest text-xs mb-4">Cash-Status</h4>
-              <div className="text-4xl font-black mb-2">{new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(metrics.bankBalance)}</div>
-              <p className="text-slate-400 text-sm">Aktueller Kontostand</p>
-            </div>
-            <div className="bg-emerald-500/10 border border-emerald-500/20 p-8 rounded-[2.5rem]">
-              <h4 className="text-emerald-400 font-black uppercase tracking-widest text-xs mb-4">Runway</h4>
-              <div className="text-4xl font-black mb-2">{kpis.runwayMonths.toFixed(1)} Monate</div>
-              <p className="text-slate-400 text-sm">Überlebensfähigkeit bei 0€ Umsatz</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  const renderEfficiency = () => {
-    if (!metrics) return null;
-    const kpis = SimulationEngine.calculateKPIs(metrics);
-    const utilization = metrics.hoursWorked > 0 ? (metrics.billableHours / (metrics.hoursWorked * 4.33)) * 100 : 0;
-
-    return (
-      <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <MetricCard 
-            label="Auslastung" 
-            value={`${utilization.toFixed(0)}%`}
-            status={utilization > 70 ? 'good' : 'warning'}
-            description="Abrechenbar vs. Total"
-          />
-          <MetricCard 
-            label="Netto / Std" 
-            value={new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(kpis.effectiveNetEarnings)}
-            status="good"
-          />
-          <MetricCard 
-            label="Ziel-Stundensatz" 
-            value={new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(kpis.targetHourlyRate)}
-            status="info"
-          />
-          <MetricCard 
-            label="Ist-Stundensatz" 
-            value={new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(kpis.actualBillableRate)}
-            status={kpis.actualBillableRate >= kpis.targetHourlyRate ? 'good' : 'warning'}
-          />
-        </div>
-
-        <div className="bg-[#191818] border border-white/5 p-10 rounded-[3rem]">
-          <h3 className="text-2xl font-black mb-8">Effizienz-Hebel</h3>
-          <p className="text-slate-400 mb-8 max-w-2xl">Optimiere deine Zeitverwendung, um bei gleichem Aufwand mehr Netto-Einkommen zu erzielen.</p>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
-            <div className="space-y-8">
-              <SimSlider 
-                label="Admin-Aufwand reduzieren"
-                value={activeSimulationParams.billableHoursChange || 0}
-                onChange={(val) => updateSimulationParams({ billableHoursChange: val })}
-                min={0} max={40} step={1}
-                unit="Std"
-                description="Zusätzliche abrechenbare Stunden durch weniger Admin"
-              />
-            </div>
-            <div className="bg-[#008cba]/5 border border-[#008cba]/20 p-8 rounded-[2rem]">
-              <h4 className="text-[#008cba] font-black uppercase tracking-widest text-xs mb-4">Impact Analyse</h4>
-              <div className="text-3xl font-black text-white mb-2">
-                + {new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format((activeSimulationParams.billableHoursChange || 0) * kpis.actualBillableRate)}
-              </div>
-              <p className="text-slate-400 text-sm">Zusätzlicher Monatsumsatz durch Zeit-Hebeleffekt.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  const renderPricing = () => {
-    if (!metrics) return null;
-    const kpis = SimulationEngine.calculateKPIs(metrics);
-
-    return (
-      <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-        <div className="bg-[#191818] border border-white/5 p-10 rounded-[3rem]">
-          <h3 className="text-2xl font-black mb-8 flex items-center gap-4">
-            <Plus className="text-emerald-500 w-8 h-8" />
-            Preis- & Rendite-Optimierung
-          </h3>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12">
-            <div className="space-y-10">
-              <SimSlider 
-                label="Preisanpassung"
-                value={activeSimulationParams.priceChangePercent || 0}
-                onChange={(val) => updateSimulationParams({ priceChangePercent: val })}
-                min={-10} max={50} step={1}
-                unit="%"
-                description="Wie wirken sich höhere Preise auf deinen Gewinn aus?"
-              />
-              <SimSlider 
-                label="Volumen-Änderung"
-                value={activeSimulationParams.volumeChangePercent || 0}
-                onChange={(val) => updateSimulationParams({ volumeChangePercent: val })}
-                min={-50} max={100} step={1}
-                unit="%"
-                description="Reaktion des Marktes auf Preisänderungen"
-              />
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              <div className="bg-emerald-500/10 border border-emerald-500/20 p-8 rounded-[2.5rem]">
-                <h4 className="text-emerald-400 font-black uppercase tracking-widest text-xs mb-4">Sim. Gewinn</h4>
-                <div className="text-3xl font-black">{new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(getSimulatedMetrics(0)?.revenue || 0)}</div>
-              </div>
-              <div className="bg-[#008cba]/10 border border-[#008cba]/20 p-8 rounded-[2.5rem]">
-                <h4 className="text-[#008cba] font-black uppercase tracking-widest text-xs mb-4">Umsatzrendite</h4>
-                <div className="text-3xl font-black">{kpis.profitMargin.toFixed(1)}%</div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
+  const handleTabChange = (tab: string) => {
+    setActiveTab(tab as typeof activeTab);
+    if (tab === "simulation") {
+      setViewType("yearly");
+    }
+    // URL synchronisieren ohne die Seite neu zu laden
+    const newPath = tab === "dashboard" ? "/" : `/${tab}`;
+    window.history.pushState(null, "", newPath);
   };
 
   return (
-    <DashboardLayout activeTab={activeTab} onTabChange={(tab) => setActiveTab(tab as typeof activeTab)}>
+    <DashboardLayout
+      activeTab={activeTab}
+      onTabChange={handleTabChange}
+      isExpertMode={isExpertMode}
+      isProjectEmpty={isProjectEmpty}
+    >
       <div className="space-y-8 pb-12">
         {/* Header Section */}
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-3xl font-black text-white">{activeTab === 'settings' ? 'Projekt-Setup' : activeProject.name}</h1>
-            <p className="text-slate-500 text-sm">Status: {activeProject.industry.replace('_', ' ')}</p>
-          </div>
-          {activeTab !== 'settings' && (
-            <div className="bg-bg-card p-1 rounded-2xl border border-white/5 flex">
-              <button 
-                onClick={() => setViewType('monthly')}
-                className={cn("px-6 py-2 rounded-xl text-xs font-black transition-all", viewType === 'monthly' ? "bg-primary text-white" : "text-slate-500")}
-              >
-                MONATLICH
-              </button>
-              <button 
-                onClick={() => setViewType('yearly')}
-                className={cn("px-6 py-2 rounded-xl text-xs font-black transition-all", viewType === 'yearly' ? "bg-primary text-white" : "text-slate-500")}
-              >
-                JÄHRLICH
-              </button>
+        <div className="flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-center">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-3">
+              {activeTab === "settings" ? (
+                <h1 className="text-2xl sm:text-3xl font-black text-white leading-tight break-words">
+                  {isProjectEmpty ? "Projekt-Setup" : "Unternehmens-Basis"}
+                </h1>
+              ) : isEditingName ? (
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={editedName}
+                    onChange={(e) => setEditedName(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && handleNameSave()}
+                    onBlur={handleNameSave}
+                    autoFocus
+                    className="bg-white/5 border border-[#008cba]/50 rounded-xl px-3 py-1 text-2xl font-black text-white outline-none focus:border-[#008cba]"
+                  />
+                  <button
+                    onClick={handleNameSave}
+                    className="p-2 text-emerald-400 hover:bg-emerald-400/10 rounded-lg transition-all"
+                  >
+                    <Check size={20} />
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-3 group">
+                  <h1 className="text-2xl sm:text-3xl font-black text-white leading-tight break-words">
+                    {activeProject.name}
+                  </h1>
+                  <button
+                    onClick={() => {
+                      setEditedName(activeProject.name);
+                      setIsEditingName(true);
+                    }}
+                    className="p-2 text-slate-500 hover:text-[#008cba] opacity-0 group-hover:opacity-100 transition-all"
+                    title="Name bearbeiten"
+                  >
+                    <Pencil size={18} />
+                  </button>
+                </div>
+              )}
             </div>
-          )}
+            <p className="mt-1 text-slate-500 text-sm">Status: {activeProject.industry.replace("_", " ")}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+            {/* Globaler Expertenmodus Toggle */}
+            <button
+              onClick={() => setIsExpertMode(!isExpertMode)}
+              className={cn(
+                "px-4 py-2 sm:px-6 sm:py-2 rounded-xl text-[9px] sm:text-[10px] font-black border transition-all tracking-[0.2em] whitespace-nowrap",
+                isExpertMode
+                  ? "bg-purple-500/20 border-purple-500/50 text-purple-400 shadow-lg shadow-purple-500/10"
+                  : "bg-white/5 border-white/10 text-slate-500 hover:text-white",
+              )}
+            >
+              {isExpertMode ? "EXPERTE: AN" : "EXPERTE: AUS"}
+            </button>
+
+            {activeTab !== "settings" && (
+              <div className="bg-bg-card p-1 rounded-2xl border border-white/5 flex flex-wrap">
+                <button
+                  onClick={() => setViewType("monthly")}
+                  className={cn(
+                    "px-4 py-2 sm:px-6 sm:py-2 rounded-xl text-xs font-black transition-all",
+                    viewType === "monthly" ? "bg-primary text-white" : "text-slate-500",
+                  )}
+                >
+                  MONATLICH
+                </button>
+                <button
+                  onClick={() => setViewType("yearly")}
+                  className={cn(
+                    "px-4 py-2 sm:px-6 sm:py-2 rounded-xl text-xs font-black transition-all",
+                    viewType === "yearly" ? "bg-primary text-white" : "text-slate-500",
+                  )}
+                >
+                  JÄHRLICH
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Dynamic Content */}
-        {activeTab === 'dashboard' && renderDashboard()}
-        {activeTab === 'liquidity' && renderLiquidity()}
-        {activeTab === 'efficiency' && renderEfficiency()}
-        {activeTab === 'pricing' && renderPricing()}
-        {activeTab === 'simulation' && renderSimulation()}
-        {activeTab === 'history' && <HistoryView />}
-        {activeTab === 'settings' && <DataEntryWizard />}
+        <Suspense fallback={<LoadingFallback />}>
+          {activeTab === "dashboard" && (
+            <DashboardFeature
+              metrics={metrics}
+              kpis={kpis}
+              activeProject={activeProject}
+              onNavigate={handleTabChange}
+              isProjectEmpty={isProjectEmpty}
+              liquidityData={liquidityData}
+              isExpertMode={isExpertMode}
+            />
+          )}
+          {activeTab === "liquidity" &&
+            (isProjectEmpty ? (
+              <EmptyStateHint onNavigate={handleTabChange} title="Dein Navigator wartet auf Input!" />
+            ) : (
+              <LiquidityFeature
+                metrics={metrics}
+                activeProject={activeProject}
+                activeSimulationParams={activeSimulationParams}
+                updateSimulationParams={updateSimulationParams}
+                isExpertMode={isExpertMode}
+                liquidityData={liquidityData}
+                updateBaseMetrics={updateBaseMetrics}
+                onNavigate={handleTabChange}
+              />
+            ))}
+          {activeTab === "efficiency" &&
+            (isProjectEmpty ? <EmptyStateHint onNavigate={handleTabChange} /> : <ScalingAnalysis />)}
+          {activeTab === "preisstrategie" && (
+            <PricingFeature
+              metrics={metrics}
+              baseMetrics={displayBaseMetrics}
+              activeSimulationParams={activeSimulationParams}
+              updateSimulationParams={updateSimulationParams}
+              isProjectEmpty={isProjectEmpty}
+              profit={profit}
+              baseProfit={displayBaseProfit}
+              profitTrend={profitTrend}
+              onNavigate={handleTabChange}
+              isExpertMode={isExpertMode}
+            />
+          )}
+          {activeTab === "simulation" && isExpertMode && (
+            <SimulationFeature
+              metrics={metrics}
+              baseMetrics={displayBaseMetrics}
+              activeProject={activeProject}
+              activeSimulationParams={activeSimulationParams}
+              updateSimulationParams={updateSimulationParams}
+              resetSimulation={resetSimulation}
+              saveSimulationAsScenario={saveSimulationAsScenario}
+              onNavigate={handleTabChange}
+              isProjectEmpty={isProjectEmpty}
+              profit={profit}
+              baseProfit={displayBaseProfit}
+              profitTrend={profitTrend}
+            />
+          )}
+          {activeTab === "history" && isExpertMode && <HistoryFeature activeProject={activeProject} />}
+          {activeTab === "anleitung" && <AnleitungTab onNavigate={handleTabChange} />}
+          {activeTab === "settings" && <DataEntryWizard />}
+        </Suspense>
       </div>
+
+      {/* Unified Toast Notification System */}
+      <Toast
+        isVisible={toast.isVisible}
+        onClose={hideToast}
+        title={toast.title}
+        description={toast.description}
+        type={toast.type}
+        onUndo={toast.onUndo}
+      />
+
+      {/* Emotionales Dankeschön-Modal */}
+      <ThankYouModal isOpen={thankYouModal.isVisible} onClose={hideThankYou} />
     </DashboardLayout>
   );
 }

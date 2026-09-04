@@ -1,7 +1,7 @@
-import { UUID } from '../core/types';
+import { UUID } from "../core/types";
 
-export type InsightSeverity = 'info' | 'warning' | 'critical' | 'success';
-export type InsightCategory = 'cashflow' | 'growth' | 'costs' | 'risk';
+export type InsightSeverity = "info" | "warning" | "critical" | "success";
+export type InsightCategory = "cashflow" | "growth" | "costs" | "risk" | "profitability" | "liquidity" | "efficiency";
 
 export interface Insight {
   id: string;

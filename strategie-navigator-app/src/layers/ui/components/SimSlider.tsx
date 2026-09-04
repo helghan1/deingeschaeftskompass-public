@@ -1,7 +1,8 @@
-import React from 'react';
+import React from "react";
+import { Tooltip } from "./Tooltip";
 
 function cn(...classes: (string | boolean | undefined)[]) {
-  return classes.filter(Boolean).join(' ');
+  return classes.filter(Boolean).join(" ");
 }
 
 interface SimSliderProps {
@@ -14,6 +15,8 @@ interface SimSliderProps {
   onChange: (val: number) => void;
   prefix?: string;
   description?: string;
+  tooltip?: string;
+  criticalRange?: { min?: number; max?: number };
 }
 
 export const SimSlider: React.FC<SimSliderProps> = ({
@@ -21,41 +24,73 @@ export const SimSlider: React.FC<SimSliderProps> = ({
   value,
   min,
   max,
-  unit = '%',
+  unit = "%",
   step = 1,
   onChange,
-  prefix = '',
+  prefix = "",
   description,
+  tooltip,
+  criticalRange,
 }) => {
   const percentage = ((value - min) / (max - min)) * 100;
+  const isCritical =
+    criticalRange &&
+    ((criticalRange.min !== undefined && value <= criticalRange.min) ||
+      (criticalRange.max !== undefined && value >= criticalRange.max));
 
   return (
     <div className="bg-[#191818] p-6 rounded-3xl border border-white/5 hover:border-white/10 transition-all">
       <div className="flex justify-between items-center mb-6">
-        <label className="text-slate-500 text-[10px] font-black uppercase tracking-[0.2em]">
+        <label className="text-slate-500 text-[10px] font-black uppercase tracking-[0.2em] flex items-center gap-2">
           {label}
+          {tooltip && (
+            <span className="mt-0.5">
+              <Tooltip content={tooltip}>
+                <svg
+                  className="w-3 h-3 text-slate-600 cursor-help"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="12" cy="12" r="10"></circle>
+                  <path d="M12 16v-.01"></path>
+                  <path d="M12 12a2 2 0 1 0-2-2"></path>
+                </svg>
+              </Tooltip>
+            </span>
+          )}
         </label>
-        <span className={cn(
-          "text-sm font-black px-4 py-1.5 rounded-xl border",
-          value > 0 ? "text-emerald-500 bg-emerald-500/10 border-emerald-500/20" : 
-          value < 0 ? "text-rose-500 bg-rose-500/10 border-rose-500/20" : 
-          "text-slate-500 bg-slate-500/10 border-white/5"
-        )}>
-          {prefix}{value}{unit}
+        <span
+          className={cn(
+            "inline-flex items-center justify-center whitespace-nowrap text-sm font-black px-4 py-1.5 rounded-xl border transition-all duration-300 leading-none min-w-[3rem] flex-shrink-0",
+            isCritical
+              ? "text-rose-500 bg-rose-500/10 border-rose-500/30 shadow-[0_0_15px_rgba(244,63,94,0.1)]"
+              : "text-slate-400 bg-white/5 border-white/10",
+          )}
+        >
+          {prefix}
+          {value}
+          {unit}
         </span>
       </div>
 
       <div className="relative h-6 flex items-center group">
-        {/* Track */}
-        <div className="absolute w-full h-1.5 bg-white/5 rounded-full" />
-        
+        {/* Track (hidden) */}
+        <div className="absolute w-full h-1.5 bg-transparent rounded-full" />
+
         {/* Active Track */}
-        <div 
-          className="absolute h-1.5 bg-[#008cba] rounded-full shadow-[0_0_15px_rgba(0,140,186,0.3)]" 
-          style={{ 
-            left: value >= 0 ? '50%' : `${percentage}%`,
-            width: `${Math.abs(percentage - 50)}%`
-          }} 
+        <div
+          className={cn(
+            "absolute h-1.5 rounded-full transition-colors duration-300",
+            isCritical ? "bg-rose-500 shadow-[0_0_15px_rgba(244,63,94,0.4)]" : "bg-transparent",
+          )}
+          style={{
+            left: value >= 0 ? "50%" : `${percentage}%`,
+            width: `${Math.abs(percentage - 50)}%`,
+          }}
         />
 
         {/* Center Indicator */}
@@ -68,17 +103,22 @@ export const SimSlider: React.FC<SimSliderProps> = ({
           step={step}
           value={value}
           onChange={(e) => onChange(Number(e.target.value))}
-          className="absolute w-full appearance-none bg-transparent cursor-pointer z-10 
-            [&::-webkit-slider-thumb]:appearance-none 
-            [&::-webkit-slider-thumb]:w-6 
-            [&::-webkit-slider-thumb]:h-6 
-            [&::-webkit-slider-thumb]:bg-white 
-            [&::-webkit-slider-thumb]:rounded-full 
-            [&::-webkit-slider-thumb]:border-[5px] 
-            [&::-webkit-slider-thumb]:border-[#008cba]
-            [&::-webkit-slider-thumb]:shadow-[0_4px_10px_rgba(0,0,0,0.5)]
-            [&::-webkit-slider-thumb]:hover:scale-110
-            [&::-webkit-slider-thumb]:transition-transform"
+          onDoubleClick={() => onChange(0)}
+          title="Doppelklick zum Zurücksetzen auf 0"
+          className={cn(
+            "absolute w-full appearance-none bg-transparent cursor-pointer z-10",
+            "[&::-webkit-slider-thumb]:appearance-none",
+            "[&::-webkit-slider-thumb]:w-6",
+            "[&::-webkit-slider-thumb]:h-6",
+            "[&::-webkit-slider-thumb]:bg-white",
+            "[&::-webkit-slider-thumb]:rounded-full",
+            "[&::-webkit-slider-thumb]:border-[5px]",
+            isCritical
+              ? "[&::-webkit-slider-thumb]:border-rose-500 [&::-webkit-slider-thumb]:shadow-[0_0_20px_rgba(244,63,94,0.5)]"
+              : "[&::-webkit-slider-thumb]:border-white [&::-webkit-slider-thumb]:shadow-[0_4px_10px_rgba(0,0,0,0.5)]",
+            "[&::-webkit-slider-thumb]:hover:scale-110",
+            "[&::-webkit-slider-thumb]:transition-all",
+          )}
         />
       </div>
     </div>

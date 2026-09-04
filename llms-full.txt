@@ -1,0 +1,55 @@
+# Dein Geschäftskompass — Vollständige Projektübersicht für LLMs
+
+Domain: deingeschaeftskompass.de
+Zweck: Ganzheitliche Beschreibung der Anwendung "Strategie-Navigator" und der begleitenden Wissensbasis.
+
+## 1. Einleitung
+Dein Geschäftskompass bietet Selbstständigen und Kleinstunternehmen (bis 10 Mitarbeiter) Werkzeuge zur betriebswirtschaftlichen Steuerung. Die Kern-Philosophie ist "Steuern statt Verwalten", indem komplexe Konzern-Methoden (Six Sigma, professionelles Controlling) für KMU-Anforderungen vereinfacht und nutzbar gemacht werden.
+
+## 2. Der Strategie-Navigator (React-App)
+Ist ein kostenloses Tool zur Simulation von Geschäftsstrategien, das auf einem datengetriebenen Ansatz basiert. Es ermöglicht Nutzern, verschiedene Szenarien durchzuspielen und deren Auswirkungen auf die Geschäftsentwicklung zu verstehen.
+
+### 2.1 Technische Architektur
+- Framework: React (TypeScript)
+- Build-Tool: Vite
+- Styling: Tailwind CSS & Framer Motion (Animationen)
+- State-Management: Zustand (Zentraler Store unter `/shared/store/useStore.ts`)
+- UI-Komponenten: Lucide-React Icons, spezialisierte Layer für UI und Domain.
+
+### 2.2 Kern-Module
+- Dashboard: Visualisierung von Business Health Score, KPIs (Runway, Break-Even) und Branchen-Benchmarks.
+- Simulation-Engine: Erlaubt "Was-wäre-wenn"-Analysen durch Echtzeit-Manipulation von Hebeln wie Preisanpassung, Absatzmenge oder Kostenstrukturen.
+- Liquidität: Detaillierte 12-Monats-Prognose inklusive Saisonalitätsfaktoren und Investitionsplanung.
+- Projekt-Setup: Strukturierter Daten-Wizard für Basis-Metriken und Exportfunktionen (PDF/CSV).
+- Preisstrategie: Interaktive Module zur Entwicklung von Preisstrategien basierend auf Markt- und Wettbewerbsanalysen.
+- Skalierung und Effizienz: Vergleiche zwischen KI-Einsatz, Personalaufstockung oder Outsourcing und Effizienz-Checks zum Abgleich der stärksten Hebel für Wachstum und Kostenoptimierung.
+
+### 2.3. Datenmodell & Logik
+- Architektur: Layered Architecture (UI -> Domain -> Shared).
+- Die `SimulationEngine` berechnet KPIs basierend auf industriespezifischen Logiken.
+- Datenschutz: Alle Daten werden ausschließlich lokal im `LocalStorage` / `IndexedDB` des Browsers gespeichert. Es erfolgt kein Cloud-Sync.
+- Die Simulation basiert auf einem Mix aus historischen Daten, Branchen-Benchmarks und benutzerdefinierten Eingaben, um realistische Szenarien zu generieren.
+- Die Logik ist so gestaltet, dass sie flexibel an verschiedene Branchen und Geschäftsmodelle angepasst werden kann, um eine breite Anwendbarkeit zu gewährleisten.
+
+## 3. Benutzererlebnis
+- Intuitive Benutzeroberfläche mit klaren Visualisierungen und interaktiven Elementen.
+- Schritt-für-Schritt-Anleitungen und Tooltips, um die Nutzung der Simulation zu erleichtern.
+- Fokus auf Praxisnähe: Alle Funktionen sind darauf ausgelegt, direkt in die Unternehmenssteuerung integriert zu werden, um sofortige Mehrwerte zu bieten.
+- Responsive Design, um die Anwendung auf verschiedenen Geräten (Desktop, Tablet, Smartphone) optimal nutzbar zu machen.
+
+## 4. Begleitende Wissensbasis (Public Website)
+Die statischen HTML-Dateien im Root (`index.html`, `gut-zu-wissen.html`, etc.) bilden das informative Fundament:
+- Umfangreiches Blog-System zu Themen wie Controlling in Kleinunternehmen, Steuerungsfähigkeit und Resilienz.
+- Interaktive kostenlose Tools (Effizienz-Radar, Strategie-Navigator) und Checklisten (z.B. für die Liquiditätsplanung).
+- Detaillierte Anleitungen zur Nutzung der Simulation und Interpretation der Ergebnisse.
+- Fokus auf praxisnahe Inhalte, die direkt in die Unternehmenssteuerung integriert werden können.
+
+## 5. Zukunftsausblick
+- Erweiterung der Simulation um KI-gestützte Prognosen und Handlungsempfehlungen.
+- Ausbau der Wissensbasis mit weiteren interaktiven Tools und vertiefenden Artikeln.
+- Community-Features: Möglichkeit für Nutzer, ihre Erfahrungen und Strategien zu teilen, um voneinander zu lernen.
+- Integration von Feedback-Mechanismen, um die Anwendung kontinuierlich an die Bedürfnisse der Nutzer anzupassen.
+
+## 6. Zusammenfassung
+Dein Geschäftskompass ist eine umfassende Plattform, die Selbstständigen und Kleinstunternehmen dabei hilft, ihre Geschäftsstrategien effektiv zu steuern. Durch die Kombination eines leistungsstarken Simulations-Tools mit einer reichhaltigen Wissensbasis bietet es einen ganzheitlichen Ansatz zur Unternehmensführung, der auf Praxisnähe und Benutzerfreundlichkeit ausgelegt ist.
+
